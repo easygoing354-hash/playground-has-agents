@@ -210,13 +210,14 @@ def blitz():
 def winter():
     s = bpy.context.scene
 
-    def drift(n, b, co):
+    def drift(n, b, co, rough=.7):
         t = n('ShaderNodeTexNoise', {'Vector': co, 'Scale': 1.1, 'Detail': 10, 'Roughness': .55})
         t2 = n('ShaderNodeTexNoise', {'Vector': co, 'Scale': 60, 'Detail': 3})
         h = n.math('ADD', n.math('MULTIPLY', t.outputs[0], 1.0), n.math('MULTIPLY', t2.outputs[0], .035))
-        bn = n('ShaderNodeBump', {'Height': h, 'Strength': .7, 'Distance': .16})
+        bn = n('ShaderNodeBump', {'Height': h, 'Strength': rough, 'Distance': .16})
         n.l.new(bn.outputs[0], b.inputs['Normal'])
     snow = mat('snow', '#dfe6ee', .75, sub=.12, fn=drift)
+    settled = mat('settled', '#dfe6ee', .75, sub=.12, fn=lambda n, b, co: drift(n, b, co, .16))  # smoother, for the tram's edges
     walls = [mat('w%d' % i, c, .85, bump=.3, bscale=9, var=.4, vscale=.7) for i, c in enumerate(('#a8966c', '#96908a', '#94705f', '#8a928e'))]
     trim = mat('trim', '#cfc8b8', .75, bump=.2, bscale=20, var=.3)
     dark = mat('win', '#10151d', .12, coat=.8)
@@ -307,13 +308,13 @@ def winter():
         for i in range(10):
             T.append(box(sx * 1.04, -4.05 + i * .9, 1.6, .07, .09, .97, cream, .008))
         T.append(box(sx * 1.0, 0, 1.6, .02, 8.2, .97, dark))
-        T.append(box(sx * .95, 0, 1.6, .05, 8.2, .14, snow, .03))
+        T.append(box(sx * .95, 0, 1.6, .05, 8.2, .14, settled, .03))
     for i in range(4):
         T.append(box(-1.0 + i * .667, -4.12, 1.6, .07, .07, .97, cream, .008))
     T.append(box(0, -4.08, 1.6, 2.0, .02, .97, dark))
     T.append(cyl(0, -4.24, 1.08, .13, .08, mat('tl', '#8d8a80', .15, 1), 28, (math.pi / 2, 0, 0)))
-    T.append(box(0, 0, 2.98, 2.0, 8.1, .2, snow, .09))
-    T.append(box(0, 0, 0, 2.6, 8.8, .5, snow, .2))
+    T.append(box(0, 0, 2.98, 2.0, 8.1, .2, settled, .09))
+    T.append(box(0, 0, 0, 2.6, 8.8, .5, settled, .2))
     rnd = random.Random(8)
     for i in range(40):
         xx = rnd.uniform(-1.05, 1.05)

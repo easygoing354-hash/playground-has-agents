@@ -168,11 +168,6 @@ def world(fn):
     c=fn(n,n('ShaderNodeTexCoord').outputs['Generated']); bg=w.node_tree.nodes['Background']; 
     if c is not None: n.l.new(c,bg.inputs[0])
     return bg
-def fog(center,size,density,color='#ffffff',aniso=.5,fn=None):
-    o=box(center[0],center[1],center[2],*size,None); m=bpy.data.materials.new('fog'); m.use_nodes=True; t=m.node_tree; t.nodes.remove(t.nodes['Principled BSDF']); n=N(t)
-    v=n('ShaderNodeVolumePrincipled',{'Density':density,'Color':col(color),'Anisotropy':aniso})
-    if fn: n.l.new(fn(n,n('ShaderNodeTexCoord').outputs['Object']),v.inputs['Density'])
-    t.links.new(v.outputs[0],t.nodes['Material Output'].inputs['Volume']); o.data.materials.append(m); return o
 def leaf(L,W,curl,m,fold=.25,seg=10,tw=0):
     """a curved pointed blade growing along +X, rising then drooping"""
     v=[];f=[]
@@ -184,6 +179,3 @@ def leaf(L,W,curl,m,fold=.25,seg=10,tw=0):
     for i in range(seg):
         for k in range(4): f.append((i*5+k,(i+1)*5+k,(i+1)*5+k+1,i*5+k+1))
     return mesh('leaf',v,f,m,True)
-def render(path,**kw):
-    s=bpy.context.scene; s.render.filepath=path; s.render.image_settings.file_format='PNG'; s.render.image_settings.color_depth='16'
-    import time; t=time.time(); bpy.ops.render.render(write_still=True); print('RENDER',round(time.time()-t,1),'s',path,flush=True)

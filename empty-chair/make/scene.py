@@ -32,7 +32,7 @@ class Denoiser:
             sys.exit('libOpenImageDenoise.so.2 was not found inside bpy')
         lib = found[0]
         self.o = o = ctypes.CDLL(lib)
-        for n in ('oidnNewDevice', 'oidnNewFilter', 'oidnNewBuffer', 'oidnGetBufferData'):
+        for n in ('oidnNewDevice', 'oidnNewFilter'):
             getattr(o, n).restype = ctypes.c_void_p
         o.oidnNewDevice.argtypes = [ctypes.c_int]
         self.dev = ctypes.c_void_p(o.oidnNewDevice(1))

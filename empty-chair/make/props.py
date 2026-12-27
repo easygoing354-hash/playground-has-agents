@@ -156,15 +156,6 @@ def scarf(pts, sides, m, width=.15, wave=.012, seed=1, n=120, fringe=True, thick
     return objs
 
 
-def flame(loc, s=.012, es=60, group_name=None):
-    m = mat('flame', '#ffb060', 1, emit='#ff9a3c', es=es)
-    o = lathe([(0, 0), (s * .55, s * .5), (s * .62, s * 1.1), (s * .4, s * 2.3), (s * .15, s * 3.4), (0, s * 4)], m, 16, loc, cap=False)
-    o.visible_shadow = False
-    if group_name:
-        o.lightgroup = group_name
-    return o
-
-
 def rubble(x0, x1, y0, y1, n, mats, big=.16, seed=3, z=0, hill=None):
     """Broken masonry: a few shapes, scattered many times."""
     rnd = random.Random(seed)
