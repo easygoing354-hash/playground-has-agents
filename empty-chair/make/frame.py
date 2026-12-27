@@ -361,14 +361,14 @@ def finish(x, number):
 
 
 @functools.lru_cache(maxsize=6)
-def words(text, size, y):
+def words(text, size, x, y):
     """Caption as a mask, with a soft shadow so it reads on any picture."""
     k = 2
     im = Image.new('L', (W * k, H * k), 0)
     draw = ImageDraw.Draw(im)
     font = ImageFont.truetype(os.path.join(LIB, 'garamond.ttf'), size * k)
     for i, line in enumerate(text.split('\n')):
-        draw.text((W // 2 * k, (y + i * size * 1.28) * k), line, 255, font, 'mm')
+        draw.text((x * k, (y + i * size * 1.28) * k), line, 255, font, 'mm')
     a = resize(np.asarray(im, np.float32) / 255, (W, H))
     light = 1
     for spread, gain, dark in ((40, 3.5, .45), (14, 2.4, .6), (4, 2, .55)):  # wide and faint, then close and dark
@@ -383,7 +383,7 @@ def frame(n):
     for c in CAPTIONS:
         k = float(smooth(c['at'], c['at'] + .9, t) * (1 - smooth(c['to'] - .8, c['to'], t)))
         if k > 0:
-            a, shadow = words(c['text'], c.get('size', 54), c.get('y', 900))
+            a, shadow = words(c['text'], c.get('size', 54), c.get('x', W // 2), c.get('y', 900))
             x = x * (1 - shadow * k)[..., None]
             x = x + (np.array([.965, .945, .9], np.float32) - x) * (a * k)[..., None]
     return finish(x, n)
