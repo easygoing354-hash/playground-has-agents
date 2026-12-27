@@ -353,7 +353,10 @@ def words(text, size, x, y, anchor):
     for i, line in enumerate(text.split('\n')):
         d.text((x * k, (y + i * size * 1.28) * k), line, 255, f, anchor)
     a = cv2.resize(np.asarray(im, np.float32) / 255, (W, H), interpolation=cv2.INTER_AREA)
-    shadow = np.clip(cv2.GaussianBlur(a, (0, 0), 14) * 2.2, 0, 1) * .58 + np.clip(cv2.GaussianBlur(a, (0, 0), 3) * 1.4, 0, 1) * .35
+    light = 1
+    for blur, gain, dark in ((40, 3.5, .45), (14, 2.4, .6), (4, 2, .55)):  # wide and faint, then close and dark
+        light = light * (1 - dark * np.clip(cv2.GaussianBlur(a, (0, 0), blur) * gain, 0, 1))
+    shadow = 1 - light
     return a, shadow
 
 
