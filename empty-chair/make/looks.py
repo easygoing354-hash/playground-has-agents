@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from frame import H, W, Scene, grade, noise_tile, rgb, sample, smooth, view, wobble
+from frame import H, W, Scene, blur, grade, noise_tile, rgb, sample, smooth, view, wobble
 from timeline import RETURN, SHOTS, progress
 
 PAPER = np.array([1, .97, .92], np.float32)  # the warm white that some shots fade from or to
@@ -109,6 +109,7 @@ def blitz(t):
     flash = sum(math.exp(-(T - at) * 6) * power for at, power in bombs if T >= at)
     f1, f2 = 1 + .22 * wobble(t, 4, 1.1), 1 + .26 * wobble(t, 9, 1.4)  # the flicker of the two fires
     s = begin('blitz', t, dict(fire=2.5 * f1 + flash * 2, fire2=2.7 * f2 + flash, moon=2.4 + flash * 1.5, sky=1.7 + flash * 2.5))
+    deepen_scarf(s)
     s.fog(rgb('#b04e22') * (.17 * f1 + .16 * flash), .011, start=6, noise=.8, scale=.03, wind=(.02, .01), sky=.35)
     searchlights(s, T)
     s.puffs(smoke(T, f1, f2, flash) + fire(T), soft=.9)
@@ -117,6 +118,15 @@ def blitz(t):
     x = grade(s.img, exposure=1.55, sat=.84, knee=.7, glow=1.35, shadows=(.86, .98, 1.18), lights=(1.05, 1, .9), vignette=.75)
     x = x * smooth(0, .7, T)
     return x + (PAPER - x) * smooth(8.05, 8.45, T)
+
+
+def deepen_scarf(s):
+    """So close to the fire the scarf washes out to pink. This brings back its red."""
+    x, y, z = s.world()
+    near = (x > -.15) & (x < 1.25) & (y > 1.0) & (y < 2.45) & (z > .012)  # above the cobbles
+    r, g, b = np.moveaxis(s.img, -1, 0)
+    k = blur((near * np.clip((.4 - np.maximum(g, b) / (r + 1e-3)) / .06, 0, 1)).astype(np.float32), .8)[..., None]
+    s.img = s.img * (1 + (np.array([.62, .3, .34], np.float32) - 1) * k)
 
 
 def searchlights(s, T):

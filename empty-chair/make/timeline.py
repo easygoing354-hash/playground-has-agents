@@ -16,7 +16,7 @@ SHOTS = {
                     path=[((.1, -.9, .3), (.1, 3, .1)), ((.1, .2, .85), (.1, 6, .1))]),
     'ruin': dict(start=42.6, end=52.0, keys=5, lens=27, groups=['sun', 'sky'],
                  path=[((.62, -1.75, 1.42), (.12, 1.05, .98)), ((1.05, -2.5, 1.5), (.25, 1.0, 1.0))]),
-    'field': dict(start=51.0, end=62.5, keys=7, lens=30, groups=['sun', 'sky'],
+    'field': dict(start=51.0, end=62.5, keys=13, lens=30, groups=['sun', 'sky'],
                   path=[((.42, .35, .55), (-.05, 2.3, .45)), ((.55, -1.5, 2.1), (.1, 9, .75))]),
 }
 SECONDS = 62.5
