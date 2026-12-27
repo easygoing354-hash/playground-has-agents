@@ -56,7 +56,7 @@ if __name__ == '__main__':
             ffmpeg.stdin.write(x.tobytes())
             if n % 48 == 0:
                 print(f'frame {n} of {last - first}', flush=True)
-        ffmpeg.stdin.close()
-        if ffmpeg.wait():
-            sys.exit('ffmpeg could not make the video')
+    ffmpeg.stdin.close()  # after the workers have gone: they hold copies of this pipe, and ffmpeg waits for the last to close
+    if ffmpeg.wait():
+        sys.exit('ffmpeg could not make the video')
     os.replace(part, out)
