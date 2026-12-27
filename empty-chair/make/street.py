@@ -1,4 +1,6 @@
 """Shots 3 and 4: London in the Blitz, and Leningrad in the winter of the siege."""
+from mathutils import noise
+
 from props import *
 
 
@@ -63,24 +65,28 @@ def roof(w, H, m, brick, depth=6, chim=True, snow=None):
     return o
 
 
-def cobbles(x0, x1, y0, y1, m, seed=1, snow=False):
-    """One tile of setts, repeated."""
-    rnd = random.Random(seed)
+def cobbles(x0, x1, y0, y1, m):
+    """Worn granite setts: one large patch of uneven stones, repeated."""
+    rnd = random.Random(1)
     v, f = [], []
-    nx, ny = 14, 20
-    sx, sy = .17, .12
+    nx, ny, sx, sy, n = 16, 36, .2, .125, 9
     for j in range(ny):
         for i in range(nx):
-            cx, cy = (i + .5 * (j % 2)) * sx, j * sy
-            h = rnd.uniform(-.006, .008)
-            a, b = sx * .46, sy * .45
+            cx, cy = (i + .5 * (j % 2)) * sx + rnd.uniform(-.006, .006), j * sy + rnd.uniform(-.004, .004)
+            a, b = sx * rnd.uniform(.44, .485), sy * rnd.uniform(.43, .48)
+            turn, high, tipx, tipy = rnd.uniform(-.05, .05), rnd.uniform(-.007, .007), rnd.uniform(-.05, .05), rnd.uniform(-.06, .06)
+            seed = Vector((rnd.uniform(0, 99), rnd.uniform(0, 99), 0))
             k = len(v)
-            v += [(cx - a, cy - b, -.04), (cx + a, cy - b, -.04), (cx + a, cy + b, -.04), (cx - a, cy + b, -.04)]
-            v += [(cx - a * .82, cy - b * .78, h), (cx + a * .82, cy - b * .78, h + rnd.uniform(-.004, .004)), (cx + a * .82, cy + b * .78, h), (cx - a * .82, cy + b * .78, h)]
-            f += [(k + 4, k + 5, k + 6, k + 7)] + [(k + q, k + (q + 1) % 4, k + 4 + (q + 1) % 4, k + 4 + q) for q in range(4)]
+            for q in range(n):
+                for p in range(n):
+                    u, w = (math.sin(math.pi / 2 * (c / (n - 1) * 2 - 1)) for c in (p, q))  # points gather at the edges, where it bends
+                    side = max(0, 1 - abs(u) ** 5) ** .35 * max(0, 1 - abs(w) ** 5) ** .35
+                    r = 1 - .12 * abs(u * w) ** 3  # corners knocked off
+                    x, y = u * a * r, w * b * r
+                    z = high - .05 * (1 - side) + x * tipx + y * tipy + .004 * noise.noise(seed + Vector((x * 22, y * 22, 0)))
+                    v.append((cx + x - y * turn, cy + y + x * turn, z))
+            f += [(k + q * n + p, k + q * n + p + 1, k + q * n + n + p + 1, k + q * n + n + p) for q in range(n - 1) for p in range(n - 1)]
     t = mesh('setts', v, f, m, True)
-    b = t.modifiers.new('s', 'SUBSURF')
-    b.levels = b.render_levels = 1
     W, D = nx * sx, ny * sy
     for i in range(int((x1 - x0) / W) + 1):
         for j in range(int((y1 - y0) / D) + 1):
@@ -114,10 +120,10 @@ def blitz():
     trim = mat('trim', '#8f8777', .8, bump=.3, bscale=20, var=.4)
     glassm = mat('win', '#0a0e16', .08, coat=1)
     slate = mat('slate', '#2c3038', .6, bump=.4, bscale=30)
-    sett = mat('sett', '#33343a', .22, var=.35, vscale=9, coat=.35, bump=.2, bscale=50)
+    sett = mat('sett', '#3b3b3f', .36, var=.45, vscale=5, coat=.12, bump=.45, bscale=70)
     kerb = mat('kerb', '#5d5b58', .5, bump=.3, bscale=20, var=.3)
     cobbles(-3.2, 3.2, -4, 42, sett)
-    box(0, 20, -.2, 14, 60, .16, mat('mud', '#15140f', .35))
+    box(0, 20, -.18, 14, 60, .16, mat('grit', '#1b1813', .7, bump=.8, bscale=120, var=.4, vscale=30))  # between the stones
     for sx in (-1, 1):
         for j in range(24):
             box(sx * 3.35, -4 + j * 2, -.06, .22, 1.985, .15, kerb, .015)
@@ -150,7 +156,7 @@ def blitz():
     for z in (2.9, 5.7):
         for i in range(7):
             bar((5.2, 7 + i * .85, z), (9.5, 7 + i * .85 + rr.uniform(-.2, .2), z - rr.uniform(0, 1.2)), .06, char, seg=4)
-    for (x, y, z, e, sz, g) in ((6.6, 9.6, 1.9, 1500, .7, 'fire'), (7.0, 11.6, 3.6, 700, .6, 'fire2'), (4.4, 8.2, .8, 220, .3, 'fire2'), (-6.6, 26.6, 2.6, 2200, .9, 'fire2'), (0, 62, 7, 26000, 6, 'fire')):
+    for (x, y, z, e, sz, g) in ((6.6, 9.6, 1.9, 1500, .7, 'fire'), (7.0, 11.6, 3.6, 700, .6, 'fire2'), (3.9, 7.4, 1.15, 260, .3, 'fire2'), (-6.6, 26.6, 2.6, 2200, .9, 'fire2'), (0, 62, 7, 26000, 6, 'fire')):
         l = light('POINT', (x, y, z), e, '#ff7a26', size=sz)
         l.lightgroup = g
         l.visible_camera = False
@@ -218,7 +224,6 @@ def winter():
     # Ground: a trodden path between drifts
     v, f = [], []
     nx, ny = 150, 260
-    from mathutils import noise
     for j in range(ny + 1):
         y = -6 + j * .26
         for i in range(nx + 1):

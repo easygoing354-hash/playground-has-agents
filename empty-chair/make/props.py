@@ -1,6 +1,7 @@
 """Things that appear in more than one shot. Sizes are in metres."""
 import math
 from kit import *
+from mathutils import noise
 
 WOOD = {}
 
@@ -180,12 +181,22 @@ def rubble(x0, x1, y0, y1, n, mats, big=.16, seed=3, z=0, hill=None):
         bm.to_mesh(d)
         bm.free()
         src.append(d)
+    if hill:  # a solid heap under the pieces, so none of them hang in the air
+        w, h = (int(d / .06) + 2 for d in (x1 - x0, y1 - y0))
+        v = []
+        for j in range(h):
+            for i in range(w):
+                x, y = x0 + i * .06, y0 + j * .06
+                lump = noise.noise(Vector((x * 2.3, y * 2.3, seed))) * .12 + noise.noise(Vector((x * 9, y * 9, seed))) * .05
+                top = hill(x, y)
+                v.append((x, y, z - .06 + top * (1 + lump * 1.5) + lump * min(1, top * 4)))
+        mesh('heap', v, [(j * w + i, j * w + i + 1, j * w + w + i + 1, j * w + w + i) for j in range(h - 1) for i in range(w - 1)], mats[0])
     for i in range(n):
         d = src[rnd.randrange(10)]
         o = bpy.data.objects.new('r', d)
         x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
         s = big * rnd.random() ** 2.6 + big * .05
-        o.location = (x, y, z + (hill(x, y) if hill else 0) + s * .2)
+        o.location = (x, y, z + (hill(x, y) if hill else 0) + s * .08)
         o.rotation_euler = [rnd.uniform(0, 6.3) for _ in range(3)]
         o.scale = (s, s * rnd.uniform(.6, 1), s * rnd.uniform(.6, 1))
         bpy.context.scene.collection.objects.link(o)
