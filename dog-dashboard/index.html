@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dog Dashboard</title>
+<meta name="description" content="One shared screen for the dogs' meals, walks, meds and vet dates.">
+<meta name="theme-color" content="#f3f6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17201a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Dogs">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f3f6ee;
+    --card: #ffffff;
+    --ink: #1c2a20;
+    --soft: #50604f;
+    --line: #cfd9c8;
+    --go: #1f6b3a;
+    --on-go: #ffffff;
+    --done: #dff0df;
+    --late: #9c3412;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17201a;
+      --card: #212c24;
+      --ink: #f1f5ee;
+      --soft: #b4c2b3;
+      --line: #3c4a3f;
+      --go: #8fd6a3;
+      --on-go: #10301b;
+      --done: #2a4431;
+      --late: #ffb08a;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: var(--bg);
+    color: var(--ink);
+    font: 1.25rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; }
+  main, main > div { display: grid; gap: 20px; }
+  main, main > div, ul, form, .form-card, label { grid-template-columns: minmax(0, 1fr); }
+  h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; }
+  h2 { margin: 12px 0 0; font-size: 1.5rem; }
+  p { margin: 0; }
+  .soft { color: var(--soft); }
+  .late { color: var(--late); font-weight: 700; }
+
+  button, input, select { font: inherit; color: inherit; }
+  button {
+    min-height: 56px; padding: 10px 20px; border-radius: 14px;
+    border: 2px solid var(--line); background: var(--card);
+    font-weight: 700; cursor: pointer; touch-action: manipulation;
+  }
+  :focus-visible { outline: 4px solid var(--go); outline-offset: 3px; }
+  #title:focus { outline: none; }
+
+  .people { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border: 0; padding: 0; margin: 0; }
+  .people legend { padding: 0 0 8px; color: var(--soft); }
+  .people button { min-width: 0; overflow-wrap: anywhere; }
+  .people button[aria-pressed="true"] { border-color: var(--go); background: var(--done); }
+  .people button[aria-pressed="true"]::before { content: "✓ "; }
+
+  #main-button {
+    width: 100%; min-height: 128px; border: 0; border-radius: 24px;
+    background: var(--go); color: var(--on-go); font-size: 1.9rem; line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  #main-button small { display: block; margin-top: 6px; font-size: 1.15rem; font-weight: 500; }
+  #status:not(:empty) {
+    position: sticky; bottom: 12px; padding: 12px 16px; border-radius: 14px;
+    border: 2px solid var(--go); background: var(--card); color: var(--ink);
+  }
+  /* Leaving a date field shows a message mid-tap, which must not block the button being tapped. */
+  #setup:not([hidden]) ~ #status { pointer-events: none; }
+  .all-done { padding: 32px 20px; border-radius: 24px; background: var(--done); font-size: 1.7rem; font-weight: 700; text-align: center; }
+
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 14px 16px; border-radius: 16px; border: 2px solid var(--line); background: var(--card);
+  }
+  li.done { background: var(--done); }
+  li > div { flex: 1 1 7em; min-width: 0; overflow-wrap: anywhere; }
+  #med-list li > div { flex-basis: 100%; }
+  li strong { display: block; }
+  li button { flex: none; }
+
+  form, .form-card { display: grid; gap: 14px; }
+  .form-card { padding: 16px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); }
+  label { display: grid; gap: 4px; font-weight: 700; }
+  input, select {
+    width: 100%; min-height: 56px; padding: 8px 12px; border-radius: 12px;
+    border: 2px solid var(--soft); background: var(--bg);
+  }
+  dialog {
+    width: min(92vw, 460px); padding: 20px; border-radius: 20px;
+    border: 2px solid var(--line); background: var(--card); color: var(--ink);
+  }
+  #when-title { margin: 0; overflow-wrap: anywhere; }
+  dialog::backdrop { background: rgb(0 0 0 / .5); }
+  .primary { background: var(--go); border-color: var(--go); color: var(--on-go); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title" tabindex="-1">Dogs today</h1>
+    <p id="date" class="soft"></p>
+  </header>
+
+  <p id="problem" class="late" role="alert" hidden></p>
+
+  <div id="today">
+    <fieldset class="people"><legend>Who is doing it?</legend></fieldset>
+    <button id="main-button" type="button"></button>
+    <p id="all-done" class="all-done" hidden>All done for today. Good dogs! 🐾</p>
+
+    <h2>Today's list</h2>
+    <ul id="tasks"></ul>
+
+    <h2>Vet visits</h2>
+    <ul id="vets"></ul>
+    <p id="no-vets" class="soft">No visits coming up.</p>
+
+    <button id="share" type="button">Send today's update</button>
+    <button id="open-setup" type="button">Set up dogs, meds and vet dates</button>
+  </div>
+
+  <div id="setup" hidden>
+    <button class="back primary" type="button">Back to today</button>
+    <p class="soft">This list lives only on this screen and doesn't copy to other phones. On an iPhone or iPad, add the page to your Home Screen first, then set it up from there.</p>
+
+    <h2>Names</h2>
+    <form id="names-form" class="form-card">
+      <label>Person 1 <input name="person0" maxlength="20" required></label>
+      <label>Person 2 <input name="person1" maxlength="20" required></label>
+      <label>Dog 1 <input name="dog0" maxlength="20" required></label>
+      <label>Dog 2 <input name="dog1" maxlength="20" required></label>
+      <label>Dog 3 <input name="dog2" maxlength="20" required></label>
+      <button class="primary">Save names</button>
+    </form>
+
+    <h2>Meds</h2>
+    <ul id="med-list"></ul>
+    <form id="med-form" class="form-card">
+      <label>Which dog? <select name="dog"></select></label>
+      <label>Medicine <input name="name" maxlength="40" required></label>
+      <label>How often?
+        <select name="every">
+          <option value="day">Every day</option>
+          <option value="month">Once a month</option>
+        </select>
+      </label>
+      <label>Next dose is due <input name="next" type="date" min="2020-01-01" required></label>
+      <button class="primary">Add medicine</button>
+    </form>
+
+    <h2>Vet visits</h2>
+    <ul id="vet-list"></ul>
+    <form id="vet-form" class="form-card">
+      <label>Which dog? <select name="dog"></select></label>
+      <label>Date <input name="date" type="date" required></label>
+      <label>What for? <input name="note" maxlength="60" placeholder="Check-up"></label>
+      <button class="primary">Add visit</button>
+    </form>
+
+    <button class="back primary" type="button">Back to today</button>
+  </div>
+
+  <p id="status" role="status"></p>
+</main>
+
+<dialog id="when-dialog" aria-labelledby="when-title">
+  <form method="dialog">
+    <h2 id="when-title"></h2>
+    <button class="primary" value="today">Today</button>
+    <button value="earlier">Before today</button>
+    <button value="">Cancel</button>
+  </form>
+</dialog>
+
+<script>
+  const STORAGE_KEY = "dog-dashboard-v1";
+  const BACKUP_KEY = `${STORAGE_KEY}-unreadable`;
+  const DAYS_KEPT = 60;
+  const EARLIEST_DATE = "2020-01-01";
+  const NEW_DAY_HOUR = 3;
+  const DOUBLE_TAP_MS = 800;
+  const STATUS_MS = 6000;
+  const ROUTINE = [
+    { id: "breakfast", label: "Breakfast" },
+    { id: "walk-am", label: "Morning walk" },
+    { id: "dinner", label: "Dinner" },
+    { id: "walk-pm", label: "Evening walk" },
+  ];
+
+  const $ = (selector) => document.querySelector(selector);
+
+  // Dates are "YYYY-MM-DD" in local time, so they compare and sort as plain text.
+  const pad = (n) => String(n).padStart(2, "0");
+  const toKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const fromKey = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d); };
+  const addDays = (key, n) => { const d = fromKey(key); d.setDate(d.getDate() + n); return toKey(d); };
+  // The day changes at 3am, so a tick just after midnight still counts for the evening before.
+  function todayKey() {
+    const now = new Date();
+    const today = toKey(now);
+    return now.getHours() < NEW_DAY_HOUR ? addDays(today, -1) : today;
+  }
+  const daysUntil = (key) => Math.round((fromKey(key) - fromKey(todayKey())) / 86400000);
+  const niceDate = (key) => fromKey(key).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  const niceTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  function nextDose(every, givenDay) {
+    if (every === "day") return addDays(givenDay, 1);
+    const given = fromKey(givenDay);
+    // Day 0 of the month after next is the last day of next month, so Jan 31 becomes Feb 28.
+    const lastDay = new Date(given.getFullYear(), given.getMonth() + 2, 0).getDate();
+    return toKey(new Date(given.getFullYear(), given.getMonth() + 1, Math.min(given.getDate(), lastDay)));
+  }
+
+  const defaults = () => ({
+    people: ["Mom", "Dad"],
+    dogs: ["Dog 1", "Dog 2", "Dog 3"],
+    who: 0,
+    meds: [],
+    vets: [],
+    log: {},
+  });
+
+  const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  const isListOf = (list, dateField) => Array.isArray(list)
+    && list.every((item) => isObject(item) && typeof item[dateField] === "string");
+  const isValid = (data) => Array.isArray(data.people) && data.people.length === 2
+    && Array.isArray(data.dogs) && data.dogs.length === 3
+    && isListOf(data.meds, "next") && isListOf(data.vets, "date")
+    && isObject(data.log) && Object.values(data.log).every(isObject);
+
+  function load() {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === null) return defaults();
+      const saved = JSON.parse(raw);
+      const data = { ...defaults(), ...saved };
+      if (isObject(saved) && isValid(data)) return data;
+    } catch { /* handled below */ }
+    // Keep the unreadable copy, and warn until the lists are set up again.
+    try { if (raw) localStorage.setItem(BACKUP_KEY, raw); } catch { /* storage is blocked */ }
+    return { ...defaults(), unreadable: true };
+  }
+
+  let state = load();
+  let saveFailed = false;
+  let shownNext = null;
+  let lastActionAt = -Infinity;
+
+  // Pick up changes from another tab, unless this one holds ticks it couldn't save.
+  function reload() {
+    if (!saveFailed) state = load();
+  }
+
+  function save() {
+    const cutoff = addDays(todayKey(), -DAYS_KEPT);
+    for (const day of Object.keys(state.log)) if (day < cutoff) delete state.log[day];
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      saveFailed = false;
+    } catch {
+      saveFailed = true;
+    }
+  }
+
+  // Messages clear themselves so they don't cover the list, except a failed save.
+  let statusTimer;
+  function showStatus(message) {
+    clearTimeout(statusTimer);
+    $("#status").textContent = message;
+    if (!message.startsWith("Not saved")) statusTimer = setTimeout(() => { $("#status").textContent = ""; }, STATUS_MS);
+  }
+  const say = (message) => showStatus(saveFailed ? `Not saved on this device: ${message}` : message);
+
+  const isDoubleTap = () => performance.now() - lastActionAt < DOUBLE_TAP_MS;
+  const findMed = (id) => state.meds.find((med) => med.id === id);
+  const medTitle = (med) => `${state.dogs[med.dog]}: ${med.name}`;
+
+  function tasksToday() {
+    const done = state.log[todayKey()] ?? {};
+    const meds = state.meds
+      .filter((med) => done[med.id] || med.next <= todayKey())
+      .map((med) => ({
+        id: med.id,
+        isMed: true,
+        label: medTitle(med),
+        lateSince: !done[med.id] && med.next < todayKey() ? med.next : null,
+      }));
+    return [ROUTINE[0], ...meds, ...ROUTINE.slice(1)]
+      .map((task) => ({ ...task, day: todayKey(), done: done[task.id] }));
+  }
+
+  // Runs a tap on a task, unless it is a double tap or the list on screen is out of date.
+  function act(task, change) {
+    if (isDoubleTap()) return;
+    reload();
+    const current = tasksToday().find((other) => other.id === task.id);
+    if (!current || current.day !== task.day || Boolean(current.done) !== Boolean(task.done)) {
+      render();
+      say("The list had changed, so nothing was ticked. Please check it and tap again.");
+    } else {
+      const message = change(current);
+      save();
+      render();
+      say(message);
+    }
+    lastActionAt = performance.now();
+    document.querySelector(`[data-task="${task.id}"]`)?.focus({ preventScroll: true });
+  }
+
+  const markDone = (task, givenDay) => act(task, (current) => {
+    const entry = { who: state.people[state.who], at: Date.now() };
+    if (current.isMed) {
+      const med = findMed(current.id);
+      entry.previousDue = med.next;
+      med.next = nextDose(med.every, givenDay);
+    }
+    (state.log[givenDay] ??= {})[current.id] = entry;
+    return givenDay === current.day
+      ? `${current.label} ticked by ${entry.who} at ${niceTime(entry.at)}.`
+      : `${current.label} ticked for ${niceDate(givenDay)}.`;
+  });
+
+  // A late dose may have been given on time but never ticked, so ask before moving the next one.
+  function requestDone(task) {
+    if (!task.lateSince) return markDone(task, task.day);
+    if (isDoubleTap()) return;
+    const dialog = $("#when-dialog");
+    $("#when-title").textContent = `When was it given? ${task.label}`;
+    dialog.returnValue = "";
+    dialog.onclose = () => {
+      if (dialog.returnValue === "today") markDone(task, task.day);
+      if (dialog.returnValue === "earlier") markDone(task, addDays(task.day, -1));
+    };
+    dialog.showModal();
+  }
+
+  function undo(task) {
+    if (isDoubleTap()) return;
+    if (task.isMed && !confirm(`Undo "${task.label}"? It will show as not given.`)) return;
+    act(task, (current) => {
+      if (current.isMed) findMed(current.id).next = current.done.previousDue;
+      delete state.log[current.day][current.id];
+      return `${current.label} undone.`;
+    });
+  }
+
+  function row(title, detail, action, { done = false, late = false } = {}) {
+    const li = document.createElement("li");
+    li.classList.toggle("done", done);
+    const text = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    const small = document.createElement("span");
+    small.className = late ? "late" : "soft";
+    small.textContent = detail;
+    text.append(strong, small);
+    li.append(text);
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = action.label;
+      button.setAttribute("aria-label", `${action.label}: ${title}`);
+      if (action.taskId) button.dataset.task = action.taskId;
+      button.addEventListener("click", action.run);
+      li.append(button);
+    }
+    return li;
+  }
+
+  const taskRow = (task) => task.done
+    ? row(`✓ ${task.label}`, `${task.done.who}, ${niceTime(task.done.at)}`, { label: "Undo", taskId: task.id, run: () => undo(task) }, { done: true })
+    : row(task.label, task.lateSince ? `Was due ${niceDate(task.lateSince)}` : "Not done yet",
+        { label: "Done", taskId: task.id, run: () => requestDone(task) }, { late: Boolean(task.lateSince) });
+
+  function vetCountdown(date) {
+    const days = daysUntil(date);
+    return days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  }
+
+  const vetTitle = (vet) => `${state.dogs[vet.dog]}: ${vet.note || "Vet visit"}`;
+  const upcomingVets = () => state.vets
+    .filter((vet) => vet.date >= todayKey())
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  function render() {
+    $("#problem").hidden = !saveFailed && !state.unreadable;
+    $("#problem").textContent = saveFailed
+      ? "This device can't save right now, so ticks will be lost when you close the page."
+      : "The saved list couldn't be read, so meds and vet dates are missing. Please set them up again.";
+    $("#date").textContent = fromKey(todayKey()).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+
+    document.querySelectorAll(".people button").forEach((button, i) => {
+      button.textContent = state.people[i];
+      button.setAttribute("aria-pressed", String(state.who === i));
+    });
+
+    const tasks = tasksToday();
+    shownNext = tasks.find((task) => !task.done);
+    $("#main-button").hidden = !shownNext;
+    $("#all-done").hidden = Boolean(shownNext) || Boolean(state.unreadable);
+    if (shownNext) {
+      const who = document.createElement("small");
+      who.textContent = `Tap to tick as ${state.people[state.who]}`;
+      $("#main-button").replaceChildren(`${shownNext.label} is done`, who);
+    }
+    $("#tasks").replaceChildren(...tasks.map(taskRow));
+
+    const vets = upcomingVets();
+    $("#vets").replaceChildren(...vets.map((vet) =>
+      row(vetTitle(vet), `${niceDate(vet.date)}, ${vetCountdown(vet.date)}`, null, { late: daysUntil(vet.date) <= 1 })));
+    $("#no-vets").hidden = vets.length > 0;
+
+    renderSetupLists();
+  }
+
+  function renderSetupLists() {
+    const remover = (list, item, title) => ({
+      label: "Remove",
+      run: () => {
+        if (!confirm(`Remove "${title}"?`)) return;
+        reload();
+        state[list] = state[list].filter((other) => other.id !== item.id);
+        save();
+        render();
+        say(`Removed ${title}.`);
+      },
+    });
+    // Redrawing would throw away a date that is still being typed.
+    if (!document.activeElement.matches("#med-list input")) $("#med-list").replaceChildren(...state.meds.map((med) => {
+      const title = medTitle(med);
+      const lastDay = Object.keys(state.log).filter((day) => state.log[day][med.id]).sort().at(-1);
+      const last = lastDay ? `last given ${niceDate(lastDay)} by ${state.log[lastDay][med.id].who}` : "not ticked yet";
+      const li = row(title, `${med.every === "day" ? "Every day" : "Once a month"}, ${last}`, remover("meds", med, title));
+      li.firstChild.append(nextDueField(med.id, title, med.next));
+      return li;
+    }));
+    $("#vet-list").replaceChildren(...upcomingVets().map((vet) =>
+      row(vetTitle(vet), niceDate(vet.date), remover("vets", vet, vetTitle(vet)))));
+  }
+
+  // Lets a wrong tick be corrected on a later day, when Undo is gone.
+  function nextDueField(medId, title, next) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "date";
+    input.value = next;
+    // Typing passes through half-finished dates, so save only on leaving the field or pressing Enter.
+    const commit = () => {
+      // An empty date, or a year typed as "27", is a slip rather than a real change.
+      if (input.value < EARLIEST_DATE) input.value = next;
+      if (input.value === next) return;
+      reload();
+      const med = findMed(medId);
+      if (!med) return render();
+      next = med.next = input.value;
+      const today = state.log[todayKey()];
+      if (med.next <= todayKey() && today) delete today[medId];
+      save();
+      say(`${title} is next due ${niceDate(med.next)}.`);
+    };
+    // Switching apps also fires blur, but the field stays active, so wait until it is really left.
+    input.addEventListener("blur", () => { if (document.activeElement !== input) commit(); });
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") commit(); });
+    label.append("Next due", input);
+    return label;
+  }
+
+  function fillNames() {
+    const names = $("#names-form").elements;
+    state.people.forEach((name, i) => { names[`person${i}`].value = name; });
+    state.dogs.forEach((name, i) => { names[`dog${i}`].value = name; });
+  }
+
+  function fillPickers() {
+    for (const select of document.querySelectorAll("select[name=dog]")) {
+      const chosen = select.value || "0";
+      select.replaceChildren(...state.dogs.map((name, i) => new Option(name, i)));
+      select.value = chosen;
+    }
+    $("#med-form").elements.next.value = todayKey();
+    $("#vet-form").elements.date.min = todayKey();
+  }
+
+  function showSetup(open) {
+    $("#setup").hidden = !open;
+    $("#today").hidden = open;
+    $("#title").textContent = open ? "Set up" : "Dogs today";
+    showStatus("");
+    reload();
+    if (open) { fillNames(); fillPickers(); }
+    render();
+    scrollTo(0, 0);
+    $("#title").focus({ preventScroll: true });
+  }
+
+  function onSubmit(selector, handler) {
+    $(selector).addEventListener("submit", (event) => {
+      event.preventDefault();
+      reload();
+      const message = handler(Object.fromEntries(new FormData(event.target)));
+      delete state.unreadable;
+      save();
+      fillPickers();
+      render();
+      say(message);
+    });
+  }
+
+  const newId = () => `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+  onSubmit("#names-form", (data) => {
+    state.people = state.people.map((old, i) => data[`person${i}`].trim() || old);
+    state.dogs = state.dogs.map((old, i) => data[`dog${i}`].trim() || old);
+    return "Names saved.";
+  });
+  onSubmit("#med-form", (data) => {
+    state.meds.push({ id: newId(), dog: Number(data.dog), name: data.name.trim() || "Medicine", every: data.every, next: data.next });
+    $("#med-form").elements.name.value = "";
+    return "Medicine added.";
+  });
+  onSubmit("#vet-form", (data) => {
+    state.vets.push({ id: newId(), dog: Number(data.dog), date: data.date, note: data.note.trim() });
+    $("#vet-form").elements.date.value = "";
+    $("#vet-form").elements.note.value = "";
+    return "Visit added.";
+  });
+
+  $("#main-button").addEventListener("click", () => requestDone(shownNext));
+
+  state.people.forEach((_, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.addEventListener("click", () => { reload(); state.who = i; save(); render(); });
+    $(".people").append(button);
+  });
+
+  $("#open-setup").addEventListener("click", () => showSetup(true));
+  document.querySelectorAll(".back").forEach((button) => button.addEventListener("click", () => showSetup(false)));
+
+  $("#share").addEventListener("click", async () => {
+    const lines = tasksToday().map((task) => task.done
+      ? `✓ ${task.label} (${task.done.who}, ${niceTime(task.done.at)})`
+      : `– ${task.label}: not done yet`);
+    const text = `Dogs today, ${niceTime(Date.now())}\n${lines.join("\n")}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text });
+      } else {
+        await navigator.clipboard.writeText(text);
+        showStatus("Copied. Paste it into a text message.");
+      }
+    } catch (error) {
+      if (error.name !== "AbortError") showStatus("Couldn't send the update from this device.");
+    }
+  });
+
+  // A screen left on all night, or woken up later, must show the right day and the latest ticks.
+  const refresh = () => { reload(); render(); };
+  let shownDay = todayKey();
+  setInterval(() => {
+    if (shownDay === todayKey()) return;
+    shownDay = todayKey();
+    refresh();
+  }, 30000);
+  addEventListener("pageshow", refresh);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  addEventListener("storage", refresh);
+
+  render();
+  navigator.storage?.persist?.();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
