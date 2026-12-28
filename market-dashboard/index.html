@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market dashboard</title>
+<meta name="claude:search" content="A live dashboard of the US economy built on FRED data from the St. Louis Fed. It leads with a large chart of Treasury yields and the Fed's interest rate beside a column of key figures, then nine smaller charts covering mortgages, oil, inflation, the dollar, growth and jobs. Pick 1, 5 or 10 years, hover to read any date, or open the numbers as a table. Also called an economic dashboard, macro dashboard or economy tracker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #10191e);
+    --panel: light-dark(#e3ecf0, #1a282f);
+    --ink: light-dark(#121212, #eef2f4);
+    --soft: light-dark(#4f5b61, #a9b6bc);
+    --grid: light-dark(#e2e6e8, #2a383f);
+    --axis: light-dark(#aab4b9, #52636b);
+    --red: #e3120b;
+    --s1: light-dark(#257de0, #338ced);
+    --s2: light-dark(#f47230, #e76624);
+    --s3: light-dark(#00b894, #00a888);
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] { color-scheme: dark; }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; overflow-x: clip; }
+  .band { padding-inline: max(16px, calc((100% - 1240px) / 2)); }
+  a { color: inherit; text-underline-offset: 3px; }
+  button, summary { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--s1); outline-offset: 2px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-block: 0 10px; }
+  header strong { background: var(--red); color: #fff; padding: 14px 14px 10px; font-weight: 600; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+  .controls button { min-height: 44px; min-width: 52px; padding: 0 14px; border: 1px solid var(--axis); border-radius: 6px; background: var(--bg); }
+  .controls button[aria-pressed=true] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .controls button[aria-disabled=true] { opacity: .5; cursor: default; }
+  #status { color: var(--soft); font-size: 14px; }
+
+  #notice { background: var(--panel); padding-block: 20px; }
+  #notice h2 { margin: 0 0 4px; }
+  #notice p { margin: 0; max-width: 70ch; }
+
+  h1, h2 { font-family: "Source Serif 4", Georgia, serif; font-weight: 600; text-wrap: balance; }
+  h1 { font-size: clamp(30px, 3.4vw, 42px); line-height: 1.08; margin: 6px 0 12px; }
+  h2 { font-size: 24px; line-height: 1.2; margin: 0; }
+  h3 { font-size: 17px; font-weight: 600; margin: 0; }
+  .lead { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: 32px; padding-bottom: 28px; }
+  .side { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
+  .side p { margin: 0; font-size: 14px; color: var(--soft); }
+  #figures { margin: 0; flex: 1; display: flex; flex-direction: column; }
+  #figures div { flex: 1; align-content: center; display: grid; grid-template-columns: 1fr auto; border-top: 1px solid var(--axis); padding: 9px 0; }
+  #figures dt { font-weight: 500; }
+  #figures dd { margin: 0; text-align: end; font-size: 24px; line-height: 1.2; font-weight: 600; }
+  #figures dd + dd { grid-column: 1 / -1; text-align: start; font-size: 14px; font-weight: 400; color: var(--soft); }
+
+  .group { padding-block: 28px; }
+  .group:nth-of-type(odd) { background: var(--panel); --bg: light-dark(#e3ecf0, #1a282f); --grid: light-dark(#cbd7dc, #30424b); }
+  .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 14px; }
+  .chart { display: flex; flex-direction: column; }
+  .chart > p { margin: 2px 0 6px; font-size: 14px; color: var(--soft); }
+  .chart .latest { color: var(--ink); margin: 0; }
+  .plot { position: relative; margin-top: auto; }
+  .plot.failed { min-height: 120px; padding: 16px; border: 1px solid var(--axis); font-size: 14px; }
+  svg { display: block; width: 100%; height: 200px; touch-action: pan-y; }
+  .lead svg { height: clamp(260px, 44vh, 400px); }
+  svg text { fill: var(--soft); font: 13px Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; margin-bottom: 4px; }
+  .key { display: inline-block; width: 16px; height: 3px; border-radius: 2px; margin-inline-end: 7px; vertical-align: middle; }
+  .tip { position: absolute; top: 0; z-index: 1; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 6px; padding: 7px 10px; font-size: 13px; white-space: nowrap; }
+  .tip b { margin-inline-end: 6px; }
+  .tip div { line-height: 1.5; }
+
+  details { font-size: 14px; margin-top: 6px; }
+  summary { min-height: 32px; display: flex; align-items: center; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+  .scroll { overflow: auto; max-height: 260px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: end; padding: 5px 8px; border-bottom: 1px solid var(--grid); font-weight: 400; }
+  thead th { position: sticky; top: 0; background: var(--bg); font-weight: 600; }
+  th:first-child { text-align: start; padding-inline-start: 0; }
+  footer { padding-block: 24px; font-size: 14px; color: var(--soft); }
+  footer p { margin: 0 0 8px; max-width: 90ch; }
+
+  @media (max-width: 900px) {
+    .lead { grid-template-columns: minmax(0, 1fr); }
+    .row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+  }
+  @media (max-width: 560px) { .controls { margin-inline-start: 0; } }
+</style>
+</head>
+<body>
+<header class="band">
+  <strong>Market dashboard</strong>
+  <span id="status" role="status">Connecting to FRED…</span>
+  <div class="controls">
+    <button type="button" id="range-1" data-years="1" aria-pressed="false">1 year</button>
+    <button type="button" id="range-5" data-years="5" aria-pressed="true">5 years</button>
+    <button type="button" id="range-10" data-years="10" aria-pressed="false">10 years</button>
+    <button type="button" id="refresh" aria-disabled="true">Refresh</button>
+  </div>
+</header>
+
+<section id="notice" class="band" hidden><h2></h2><p></p></section>
+
+<main id="main" hidden>
+  <div class="band lead">
+    <div>
+      <h1 id="headline">US interest rates</h1>
+      <div class="chart" data-chart="rates"></div>
+    </div>
+    <div class="side">
+      <dl id="figures"></dl>
+      <p>This product uses the FRED® MCP Connector but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+    </div>
+  </div>
+  <section class="band group"><h2>Borrowing and energy</h2><div class="row">
+    <div class="chart" data-chart="gap"></div><div class="chart" data-chart="mortgage"></div><div class="chart" data-chart="oil"></div>
+  </div></section>
+  <section class="band group"><h2>Prices and growth</h2><div class="row">
+    <div class="chart" data-chart="inflation"></div><div class="chart" data-chart="dollar"></div><div class="chart" data-chart="gdp"></div>
+  </div></section>
+  <section class="band group"><h2>Jobs</h2><div class="row">
+    <div class="chart" data-chart="unemployment"></div><div class="chart" data-chart="payrolls"></div><div class="chart" data-chart="claims"></div>
+  </div></section>
+</main>
+
+<footer class="band">
+  <p>Numbers are read from FRED each time the page opens and are not saved. Mortgage rates: Freddie Mac, reprinted with permission. This page is for information and is not investment advice.</p>
+</footer>
+
+<script>
+{
+  const SERVER = "FRED", TOOL = "fred-get-series-observations";
+  const YEARS_LOADED = 11; // one more than the longest range, so year-ago comparisons always work
+  const TABLE_ROWS = 260;
+  const DAY = 864e5;
+
+  // ---- Number formats ----
+  const fixed = (n, d) => n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const withMinus = (n, text) => (n < 0 ? "−" : "") + text(Math.abs(n));
+  const withSign = (n, text) => (n > 0 ? "+" : "") + withMinus(n, text);
+  const compact = n => withMinus(n, v => v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : v >= 1e4 ? +(v / 1e3).toFixed(1) + "K" : fixed(v, 0));
+  const percent = d => ({
+    show: n => withMinus(n, v => fixed(v, d) + "%"),
+    tick: n => withMinus(n, v => +v.toFixed(2) + "%"),
+    diff: n => fixed(n, d) + " points", digits: d,
+  });
+  const PERCENT1 = percent(1), PERCENT2 = percent(2);
+  const DOLLARS = {
+    show: n => withMinus(n, v => "$" + fixed(v, 2)),
+    tick: n => withMinus(n, v => "$" + fixed(v, v % 1 ? 2 : 0)),
+    diff: n => "$" + fixed(n, 2), digits: 2,
+  };
+  const INDEX = { show: n => fixed(n, 1), tick: n => fixed(n, n % 1 ? 1 : 0), diff: n => fixed(n, 1), digits: 1 };
+  const PEOPLE = { show: n => fixed(n, 0), tick: compact, diff: n => fixed(n, 0), digits: 0 };
+  const JOBS = { ...PEOPLE, show: n => withSign(n, v => fixed(v, 0)) };
+
+  // ---- What to load and draw ----
+  const SERIES = {
+    DGS10: { name: "10-year Treasury" },
+    DGS2: { name: "2-year Treasury" },
+    DFEDTARU: { name: "Fed's rate (top of range)" },
+    T10Y2Y: { name: "10-year minus 2-year" },
+    MORTGAGE30US: { name: "30-year mortgage" },
+    DCOILWTICO: { name: "Oil, per barrel" },
+    CPIAUCSL: { name: "All prices", units: "pc1", every: "month" },
+    CPILFESL: { name: "Without food and energy", units: "pc1", every: "month" },
+    DTWEXBGS: { name: "Dollar index" },
+    A191RL1Q225SBEA: { name: "GDP growth", every: "quarter" },
+    UNRATE: { name: "Unemployment", every: "month" },
+    PAYEMS: { name: "Jobs added", units: "chg", every: "month", scale: 1000 },
+    ICSA: { name: "New claims", every: "week" },
+  };
+  const CHARTS = {
+    rates: { ids: ["DGS10", "DGS2", "DFEDTARU"], title: "What the US government pays to borrow, and the Fed's rate", text: "Yearly interest. The 10-year rate steers mortgages and stock prices.", fmt: PERCENT2 },
+    gap: { ids: ["T10Y2Y"], title: "Yield gap", text: "10-year rate minus 2-year rate. Falling below zero has often come before a recession.", fmt: PERCENT2, zero: true },
+    mortgage: { ids: ["MORTGAGE30US"], title: "30-year mortgage rate", text: "Average for a new US home loan, updated weekly.", fmt: PERCENT2 },
+    oil: { ids: ["DCOILWTICO"], title: "Oil price", text: "One barrel of US crude (WTI).", fmt: DOLLARS },
+    inflation: { ids: ["CPIAUCSL", "CPILFESL"], title: "Inflation", text: "How much consumer prices rose over the past year.", fmt: PERCENT1 },
+    dollar: { ids: ["DTWEXBGS"], title: "Strength of the dollar", text: "Against a broad mix of currencies. January 2006 = 100.", fmt: INDEX },
+    gdp: { ids: ["A191RL1Q225SBEA"], title: "Economic growth", text: "Change in real GDP each quarter, at a yearly pace.", fmt: PERCENT1, bars: true, covid: true },
+    unemployment: { ids: ["UNRATE"], title: "Unemployment rate", text: "Share of people who want work and don't have it.", fmt: PERCENT1 },
+    payrolls: { ids: ["PAYEMS"], title: "Jobs added each month", text: "Change in the number of people on payrolls.", fmt: JOBS, bars: true, covid: true },
+    claims: { ids: ["ICSA"], title: "New unemployment claims", text: "First-time claims each week. A jump is an early warning.", fmt: PEOPLE, covid: true },
+  };
+  const FIGURES = [
+    ["DFEDTARU", "Fed's rate", PERCENT2], ["CPIAUCSL", "Inflation", PERCENT1], ["UNRATE", "Unemployment", PERCENT1],
+    ["MORTGAGE30US", "30-year mortgage", PERCENT2], ["DCOILWTICO", "Oil, per barrel", DOLLARS],
+  ];
+
+  // ---- Small helpers ----
+  const $ = id => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const svgEl = (tag, attrs = {}, text) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  // FRED dates have no time zone, so they are read and shown as UTC to keep the day right.
+  const utc = (t, opts) => new Date(t).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+  const dateText = (t, every) =>
+    every === "quarter" ? `Q${Math.floor(new Date(t).getUTCMonth() / 3) + 1} ${new Date(t).getUTCFullYear()}`
+    : every === "month" ? utc(t, { month: "short", year: "numeric" })
+    : (every === "week" ? "week ending " : "") + utc(t, { month: "short", day: "numeric", year: "numeric" });
+  const yearsBefore = (t, n) => { const d = new Date(t); d.setUTCFullYear(d.getUTCFullYear() - n); return +d; };
+  /** Index of the last point at or before t, or -1. */
+  const indexAt = (pts, t) => {
+    let lo = 0, hi = pts.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pts[mid].t <= t) lo = mid + 1; else hi = mid; }
+    return lo - 1;
+  };
+  const latest = pts => pts.findLast(p => p.v !== null);
+  const valueText = (p, fmt) => p && p.v !== null ? fmt.show(p.v) : "Not published";
+  const colorKey = color => { const key = el("i", { className: "key" }); key.style.background = color; return key; };
+  const dot = (cx, cy, color) => svgEl("circle", { cx, cy, r: 4, fill: color, stroke: "var(--bg)", "stroke-width": 2 });
+
+  // ---- State ----
+  const data = {};   // series id -> [{t, v}], oldest first; v is null where a month or quarter was never published
+  const errors = {}; // series id -> message for the reader
+  const redraw = {}; // chart name -> function
+  let years = 5, mcp = null, loading = false;
+
+  // ---- Loading ----
+  function parse(id, payload) {
+    if (!Array.isArray(payload?.observations)) throw { code: "bad_data" };
+    const { every, scale = 1 } = SERIES[id];
+    const pts = payload.observations
+      .map(([date, value]) => ({ t: Date.parse(date + "T00:00:00Z"), v: value === "." || value === "" || value == null ? null : Number(value) * scale }))
+      .filter(p => Number.isFinite(p.t) && (p.v === null ? every && every !== "week" : Number.isFinite(p.v))) // daily gaps are only holidays
+      .sort((a, b) => a.t - b.t);
+    if (!latest(pts)) throw { code: "bad_data" };
+    return pts;
+  }
+
+  async function loadSeries(id) {
+    const input = { series_id: id, observation_start: new Date(yearsBefore(Date.now(), YEARS_LOADED)).toISOString().slice(0, 10), sort_order: "asc", limit: 10000 };
+    if (SERIES[id].units) input.units_transformation = SERIES[id].units;
+    // FRED's terms don't allow stored copies, so every call goes uncached.
+    const call = () => mcp.callTool(SERVER, TOOL, input, { cache: false });
+    let result;
+    try { result = await call(); }
+    catch (e) {
+      if (!e?.retryable) throw e;
+      await new Promise(done => setTimeout(done, Math.max(e.retryAfterMs || 0, 800 + Math.random() * 1200)));
+      result = await call();
+    }
+    return parse(id, result.payload);
+  }
+
+  // Codes where one fix applies to the whole page.
+  const PAGE_ERRORS = {
+    needs_reauth: ["Reconnect FRED", "Your FRED connection has expired. Reconnect it in Claude under Settings, then Connectors, and press Refresh."],
+    server_not_connected: ["Connect FRED", "This dashboard reads from your FRED connector. Add it in Claude under Settings, then Connectors, and press Refresh."],
+    selection_required: ["Choose a FRED connection", "You have more than one FRED connector. Press Refresh and pick the one to use."],
+    approval_required: ["Allow FRED", "The dashboard needs your permission to read from FRED. Press Refresh and choose Allow."],
+    consent_required: ["Allow FRED", "The dashboard needs your permission to read from FRED. Press Refresh and choose Allow."],
+    not_in_manifest: ["FRED is turned off here", "This page isn't allowed to read from FRED. Reload the page and choose Allow when Claude asks."],
+    blocked_by_policy: ["FRED isn't available", "The FRED tool this page needs is unavailable on your account."],
+  };
+  const NO_CLAUDE = ["Open this from Claude", "The dashboard reads live numbers through your FRED connection in Claude, so it can't load any on an ordinary website. Open it from your artifacts in Claude instead."];
+  for (const code of ["not_granted", "capability_disabled", "capability_removed", "held_export"]) PAGE_ERRORS[code] = NO_CLAUDE;
+  const SECTION_ERRORS = {
+    rate_limited: "Too many requests just now. Wait a minute, then press Refresh.",
+    server_unavailable: "FRED didn't answer. Press Refresh to try again.",
+    bad_data: "FRED sent back something this page couldn't read.",
+  };
+
+  function showNotice([title, text] = []) {
+    $("notice").hidden = !title;
+    if (!title) return;
+    $("notice").querySelector("h2").textContent = title;
+    $("notice").querySelector("p").textContent = text;
+  }
+
+  async function load() {
+    if (loading) return;
+    loading = true;
+    $("refresh").setAttribute("aria-disabled", true);
+    $("status").textContent = "Loading from FRED…";
+    let pageError = null;
+    const loadOne = async id => {
+      try { data[id] = await loadSeries(id); delete errors[id]; }
+      catch (e) {
+        if (PAGE_ERRORS[e?.code]) { pageError ??= PAGE_ERRORS[e.code]; delete data[id]; }
+        errors[id] = SECTION_ERRORS[e?.code] ?? "Couldn't load this from FRED. Press Refresh to try again.";
+      }
+    };
+    // The first call may ask the viewer for permission, so it goes alone. The rest run four at a time.
+    const queue = Object.keys(SERIES);
+    await loadOne(queue.shift());
+    if (!pageError) await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length && !pageError) await loadOne(queue.shift()); }));
+
+    if (pageError) for (const id in data) delete data[id];
+    const total = Object.keys(SERIES).length, failed = Object.keys(SERIES).filter(id => errors[id]).length;
+    const hasData = Object.keys(data).length > 0;
+    if (pageError) showNotice(pageError);
+    else if (failed < total) showNotice();
+    else showNotice(["FRED isn't answering",
+      (hasData ? "Showing the numbers from earlier." : "None of the numbers could be loaded.") + " Wait a minute, then press Refresh."]);
+    $("main").hidden = !hasData;
+    $("status").textContent = pageError || failed === total ? (hasData ? "Not refreshed" : "Not loaded")
+      : failed ? `${total - failed} of ${total} up to date`
+      : "Checked " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    $("refresh").setAttribute("aria-disabled", false);
+    loading = false;
+    render();
+  }
+
+  // ---- Comparisons ----
+  /** The point a year before the latest one, or null when nothing was published near then. */
+  function yearAgo(pts) {
+    const target = yearsBefore(latest(pts).t, 1), p = pts[indexAt(pts, target)];
+    return p && p.v !== null && target - p.t < 10 * DAY ? p : null;
+  }
+  function changeText(pts, fmt) {
+    const before = yearAgo(pts);
+    if (!before) return "";
+    // Compare the rounded numbers the reader sees, so the change always adds up.
+    const change = +latest(pts).v.toFixed(fmt.digits) - +before.v.toFixed(fmt.digits);
+    if (Math.abs(change) < 10 ** -fmt.digits / 2) return "same as a year earlier";
+    return `${change > 0 ? "up" : "down"} ${fmt.diff(Math.abs(change))} from a year earlier`;
+  }
+
+  // ---- Charts ----
+  function niceTicks(min, max, count) {
+    const raw = (max - min || 1) / count, power = 10 ** Math.floor(Math.log10(raw));
+    const step = [1, 2, 5, 10].find(s => s * power >= raw) * power;
+    const first = Math.floor(min / step), last = Math.ceil(max / step);
+    return Array.from({ length: Math.max(last - first, 1) + 1 }, (_, i) => +((first + i) * step).toFixed(6));
+  }
+
+  function timeTicks(from, to, width) {
+    const step = years === 1 ? 3 : 12 * Math.ceil(years * 55 / width), ticks = [], d = new Date(from);
+    let month = d.getUTCFullYear() * 12 + d.getUTCMonth() + 1;
+    if (years === 1) month = Math.ceil(month / 3) * 3;
+    else month = Math.ceil(month / 12) * 12;
+    for (let t; (t = Date.UTC(Math.floor(month / 12), month % 12)) <= to; month += step) {
+      ticks.push([t, years === 1 ? utc(t, { month: "short", year: "2-digit" }) : utc(t, { year: "numeric" })]);
+    }
+    return ticks;
+  }
+
+  function buildChart(box) {
+    const name = box.dataset.chart, chart = CHARTS[name];
+    const lineColor = id => `var(--s${chart.ids.indexOf(id) + 1})`;
+    const latestLine = el("p", { className: "latest" });
+    const note = el("p", { textContent: "2020 swings dwarf the other years here. Choose 5 years for detail.", hidden: true });
+    const plot = el("div", { className: "plot" }), tip = el("div", { className: "tip", hidden: true });
+    const svg = svgEl("svg", { tabindex: 0, role: "img" });
+    const table = el("table"), scroll = el("div", { className: "scroll", tabIndex: 0 }, table);
+    const more = el("p", { textContent: `Showing the newest ${TABLE_ROWS} rows. The rest are on FRED.` });
+    const details = el("details", {}, el("summary", { textContent: "Show the numbers" }), scroll, more);
+    const source = el("p", {}, "Source: ", ...chart.ids.flatMap((id, i) =>
+      [i ? ", " : "", el("a", { href: "https://fred.stlouisfed.org/series/" + id, textContent: id, target: "_blank", rel: "noopener" })]));
+    const head = [el("h3", { textContent: chart.title }), latestLine, el("p", { textContent: chart.text }), note];
+    if (chart.ids.length > 1) head.push(el("div", { className: "legend" },
+      ...chart.ids.map(id => el("span", {}, colorKey(lineColor(id)), SERIES[id].name))));
+    box.append(...head, plot, details, source);
+
+    let view = null, cursor = -1;
+
+    function draw() {
+      const ids = chart.ids.filter(id => data[id]), broken = chart.ids.filter(id => errors[id]);
+      details.hidden = source.hidden = !ids.length;
+      plot.classList.toggle("failed", !ids.length);
+      if (!ids.length) {
+        view = null;
+        latestLine.hidden = note.hidden = true;
+        plot.replaceChildren(errors[broken[0]] ?? "");
+        return;
+      }
+      if (!svg.isConnected) plot.replaceChildren(svg, tip);
+      hide();
+
+      const main = data[ids[0]], end = Math.max(...ids.map(id => latest(data[id]).t));
+      const start = yearsBefore(end, years), every = SERIES[ids[0]].every, last = latest(main);
+      const change = chart.bars || name === "rates" ? "" : // the headline already gives the rates change
+        changeText(main, chart.fmt);
+      const prefix = chart.ids.length > 1 ? SERIES[ids[0]].name + ": " : "";
+      const when = `${every === "week" ? "in the" : every ? "in" : "on"} ${dateText(last.t, every)}`;
+      latestLine.textContent = `${prefix}${chart.fmt.show(last.v)} ${when}` + (change && `, ${change}`);
+      const stale = broken.filter(id => data[id]), missing = broken.filter(id => !data[id]);
+      const names = list => list.map(id => SERIES[id].name).join(", ");
+      if (stale.length) latestLine.textContent += `. Not refreshed: ${names(stale)}.`;
+      if (missing.length) latestLine.textContent += `. Not loaded: ${names(missing)}.`;
+      note.hidden = !(chart.covid && start < Date.UTC(2020, 3));
+
+      const lines = ids.map(id => ({ id, color: lineColor(id), pts: data[id].filter(p => p.t >= start && p.t <= latest(data[id]).t) }));
+      const width = svg.clientWidth, height = svg.clientHeight;
+      if (!width) return;
+      const values = lines.flatMap(l => l.pts.flatMap(p => p.v === null ? [] : p.v));
+      if (chart.bars || chart.zero) values.push(0);
+      const ticks = niceTicks(Math.min(...values), Math.max(...values), height > 240 ? 6 : 4);
+      const labels = ticks.map(chart.fmt.tick);
+      const pad = { l: Math.max(...labels.map(s => s.length)) * 9 + 14, r: 12, t: 10, b: 24 };
+      const slot = (width - pad.l - pad.r) / lines[0].pts.length; // room for one bar
+      const inset = chart.bars ? slot / 2 : 0;
+      const x = t => pad.l + inset + (t - start) / (end - start) * (width - pad.l - pad.r - 2 * inset);
+      const y = v => height - pad.b - (v - ticks[0]) / (ticks.at(-1) - ticks[0]) * (height - pad.t - pad.b);
+
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.setAttribute("aria-label", `${chart.title}. ${latestLine.textContent}. Use the left and right arrow keys to read each date.`);
+      svg.replaceChildren();
+      ticks.forEach((v, i) => svg.append(
+        svgEl("line", { x1: pad.l, x2: width - pad.r, y1: y(v), y2: y(v), stroke: v === 0 && ticks[0] < 0 ? "var(--soft)" : i ? "var(--grid)" : "var(--axis)" }),
+        svgEl("text", { x: pad.l - 8, y: y(v) + 4, "text-anchor": "end" }, labels[i])));
+      for (const [t, label] of timeTicks(start, end, width - pad.l)) {
+        const half = label.length * 4;
+        if (x(t) - half >= 0 && x(t) + half <= width) svg.append(svgEl("text", { x: x(t), y: height - 5, "text-anchor": "middle" }, label));
+      }
+      for (const { pts, color } of lines) {
+        if (chart.bars) {
+          const w = Math.min(24, Math.max(1, slot - 2));
+          for (const p of pts) if (p.v) svg.append(svgEl("path", { d: barPath(x(p.t) - w / 2, w, y(0), y(p.v)), fill: color }));
+        } else {
+          let path = "", pen = "M";
+          for (const p of pts) if (p.v === null) pen = "M"; else { path += `${pen}${x(p.t).toFixed(1)} ${y(p.v).toFixed(1)}`; pen = "L"; }
+          svg.append(svgEl("path", { d: path, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+          const tail = latest(pts);
+          if (tail) svg.append(dot(x(tail.t), y(tail.v), color));
+        }
+      }
+      const marks = svgEl("g");
+      svg.append(marks);
+      view = { lines, x, y, marks, width, height, pad, start, end, every };
+      if (details.open) fillTable();
+    }
+
+    /** A bar from the zero line with only its far end rounded. */
+    function barPath(left, w, base, tipY) {
+      const r = Math.min(4, w / 2, Math.abs(base - tipY)), s = tipY < base ? 1 : -1;
+      return `M${left} ${base}V${tipY + s * r}Q${left} ${tipY} ${left + r} ${tipY}H${left + w - r}Q${left + w} ${tipY} ${left + w} ${tipY + s * r}V${base}Z`;
+    }
+
+    function hide() { cursor = -1; tip.hidden = true; view?.marks.replaceChildren(); }
+
+    function show(i) {
+      const { lines, x, y, marks, width, height, pad, every } = view, base = lines[0].pts;
+      cursor = Math.max(0, Math.min(base.length - 1, i));
+      const t = base[cursor].t, px = x(t);
+      marks.replaceChildren(svgEl("line", { x1: px, x2: px, y1: pad.t, y2: height - pad.b, stroke: "var(--soft)" }));
+      tip.replaceChildren(el("div", { textContent: dateText(t, every) }));
+      for (const { id, pts, color } of lines) {
+        const p = pts[indexAt(pts, t)];
+        if (p && p.v !== null && !chart.bars) marks.append(dot(x(p.t), y(p.v), color));
+        const value = el("b", { textContent: valueText(p, chart.fmt) });
+        tip.append(lines.length > 1 ? el("div", {}, colorKey(color), value, SERIES[id].name) : el("div", {}, value));
+      }
+      tip.hidden = false;
+      const room = px + 12 + tip.offsetWidth <= width;
+      tip.style.left = Math.max(0, room ? px + 12 : px - 12 - tip.offsetWidth) + "px";
+    }
+
+    function fillTable() {
+      if (!view) return;
+      const { lines, every } = view, base = lines[0].pts;
+      more.hidden = base.length <= TABLE_ROWS;
+      const columns = ["Date", ...lines.map(({ id }) => SERIES[id].name)];
+      const rows = base.slice(-TABLE_ROWS).reverse().map(({ t }) => el("tr", {},
+        el("th", { scope: "row", textContent: dateText(t, every) }),
+        ...lines.map(({ pts }) => el("td", { textContent: valueText(pts[indexAt(pts, t)], chart.fmt) }))));
+      table.replaceChildren(
+        el("thead", {}, el("tr", {}, ...columns.map(s => el("th", { scope: "col", textContent: s })))),
+        el("tbody", {}, ...rows));
+    }
+
+    const readPointer = e => {
+      if (!view) return;
+      const { lines, x } = view, pts = lines[0].pts, px = e.clientX - svg.getBoundingClientRect().left;
+      let lo = 0, hi = pts.length - 1;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (x(pts[mid].t) <= px) lo = mid; else hi = mid; }
+      show(px - x(pts[lo].t) < x(pts[hi].t) - px ? lo : hi);
+    };
+    svg.addEventListener("pointermove", readPointer);
+    svg.addEventListener("pointerdown", readPointer);
+    // A tap also "leaves" when the finger lifts, so its reading stays until the next tap elsewhere.
+    svg.addEventListener("pointerleave", e => e.pointerType === "mouse" && hide());
+    document.addEventListener("pointerdown", e => svg.contains(e.target) || hide());
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("focus", () => { if (view && svg.matches(":focus-visible")) show(Infinity); });
+    svg.addEventListener("keydown", e => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!step || !view || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      show(cursor < 0 ? Infinity : cursor + step * (e.shiftKey ? 10 : 1));
+    });
+    details.addEventListener("toggle", () => details.open && fillTable());
+    new ResizeObserver(draw).observe(plot);
+    redraw[name] = draw;
+  }
+
+  // ---- Headline and key figures ----
+  function render() {
+    if (data.DGS10) {
+      const change = changeText(data.DGS10, PERCENT2);
+      $("headline").textContent = `The 10-year Treasury pays ${PERCENT2.show(latest(data.DGS10).v)}` + (change && `, ${change}`);
+    } else $("headline").textContent = "US interest rates";
+    $("figures").replaceChildren(...FIGURES.filter(([id]) => data[id]).map(([id, label, fmt]) => {
+      const last = latest(data[id]), change = changeText(data[id], fmt);
+      return el("div", {}, el("dt", { textContent: label }), el("dd", { textContent: fmt.show(last.v) }),
+        el("dd", { textContent: dateText(last.t, SERIES[id].every) + (change && `, ${change}`) + (errors[id] ? ". Not refreshed." : "") }));
+    }));
+    for (const name in redraw) redraw[name]();
+  }
+
+  // ---- Start ----
+  document.querySelectorAll("[data-chart]").forEach(buildChart);
+  document.querySelectorAll("[data-years]").forEach(button => button.addEventListener("click", () => {
+    years = +button.dataset.years;
+    document.querySelectorAll("[data-years]").forEach(b => b.setAttribute("aria-pressed", b === button));
+    render();
+  }));
+  $("refresh").addEventListener("click", () => mcp && load());
+
+  (async () => {
+    mcp = window.claude?.use ? await window.claude.use("mcp").catch(() => null) : null;
+    if (mcp) return load();
+    showNotice(window.claude?.use ? ["Can't reach your connectors", "Claude didn't give this page access to your FRED connection. Reload the page to try again."] : NO_CLAUDE);
+    $("status").textContent = "Not loaded";
+  })();
+}
+</script>
+</body>
+</html>
