@@ -197,6 +197,7 @@
   const NEW_DAY_HOUR = 3;
   const DOUBLE_TAP_MS = 800;
   const STATUS_MS = 6000;
+  const DOG_NAMES = ["Oliver", "Ares", "Vicki"];
   const ROUTINE = [
     { id: "breakfast", label: "Breakfast" },
     { id: "walk-am", label: "Morning walk" },
@@ -231,7 +232,7 @@
 
   const defaults = () => ({
     people: ["Mom", "Dad"],
-    dogs: ["Dog 1", "Dog 2", "Dog 3"],
+    dogs: [...DOG_NAMES],
     who: 0,
     meds: [],
     vets: [],
@@ -253,7 +254,11 @@
       if (raw === null) return defaults();
       const saved = JSON.parse(raw);
       const data = { ...defaults(), ...saved };
-      if (isObject(saved) && isValid(data)) return data;
+      if (isObject(saved) && isValid(data)) {
+        // Devices set up before the dogs had names still hold "Dog 1" and so on.
+        data.dogs = data.dogs.map((name, i) => (name === `Dog ${i + 1}` ? DOG_NAMES[i] : name));
+        return data;
+      }
     } catch { /* handled below */ }
     // Keep the unreadable copy, and warn until the lists are set up again.
     try { if (raw) localStorage.setItem(BACKUP_KEY, raw); } catch { /* storage is blocked */ }
