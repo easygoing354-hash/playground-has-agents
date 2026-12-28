@@ -1,3 +1,5 @@
+import { unzipSync, strFromU8 } from "fflate";
+
 // Reads each official source and turns it into { seriesName: [["2026-12-24", 5.04], ...] }, oldest first.
 // A null value means the agency published no number for that month.
 // Only sources whose terms allow a public page to store and show their data belong here.
@@ -144,6 +146,35 @@ export function parseCredit(csv) {
   }).filter(([date]) => /^\d{4}-\d\d-\d\d$/.test(date)).sort(byDate);
 }
 
+/** The New York Fed's weekly index of strain in the corporate bond market: an Excel file. */
+async function distress(now) {
+  const response = await get("https://www.newyorkfed.org/medialibrary/research/interactives/cmdi/downloads/Market%20CMDI.xlsx");
+  const { junk, safer } = parseDistress(new Uint8Array(await response.arrayBuffer())), from = String(now.getUTCFullYear() - YEARS);
+  return { junkDistress: junk.filter(([date]) => date >= from), saferDistress: safer.filter(([date]) => date >= from) };
+}
+
+export function parseDistress(file) {
+  // An Excel file is a zip of XML files. Cells hold numbers, or the position of a text in a shared list.
+  const files = unzipSync(file, { filter: ({ name }) => name === "xl/sharedStrings.xml" || name.startsWith("xl/worksheets/sheet") });
+  const texts = [...strFromU8(files["xl/sharedStrings.xml"]).matchAll(/<si>(.*?)<\/si>/gs)].map(([, si]) => si.replace(/<[^>]+>/g, ""));
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name === "xl/sharedStrings.xml") continue;
+    const rows = [...strFromU8(bytes).matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(([, row]) => Object.fromEntries(
+      [...row.matchAll(/<c r="([A-Z]+)\d+"([^>]*)>(?:<f[^>]*\/>|<f.*?<\/f>)?<v>([^<]*)<\/v>/g)]
+        .map(([, column, attributes, value]) => [column, attributes.includes('t="s"') ? texts[value] : Number(value)])));
+    const top = rows.findIndex(row => Object.values(row).includes("HY CMDI"));
+    if (top < 0) continue;
+    const column = label => Object.keys(rows[top]).find(key => rows[top][key] === label);
+    const series = label => rows.slice(top + 1)
+      .filter(row => row[column("eow_friday")] > 0 && Number.isFinite(row[column(label)]))
+      // Excel counts days from the end of 1899; day 25569 is 1970-01-01.
+      .map(row => [new Date((row[column("eow_friday")] - 25569) * 864e5).toISOString().slice(0, 10), row[column(label)]])
+      .sort(byDate);
+    return { junk: series("HY CMDI"), safer: series("IG CMDI") };
+  }
+  throw new Error("The bond index file has no HY CMDI column");
+}
+
 /** Real GDP growth, from one large file holding every line of the national accounts. */
 async function gdp(now) {
   const response = await get("https://apps.bea.gov/national/Release/TXT/NipaDataQ.txt");
@@ -156,7 +187,7 @@ export function parseGdp(text) {
     .map(([, year, quarter, value]) => [`${year}-${pad(quarter * 3 - 2)}-01`, Number(value)]).sort(byDate);
 }
 
-export const SOURCES = { treasury, fed, labor, dollar, credit, gdp };
+export const SOURCES = { treasury, fed, labor, dollar, credit, distress, gdp };
 
 /** Loads one source, or throws if any of its series came back too short to be right. */
 export async function loadSource(name, now = new Date()) {

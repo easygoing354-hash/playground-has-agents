@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTreasury, parseFed, parseLabor, parseDollar, parseCredit, parseGdp } from "../lib/sources.mjs";
+import { zipSync, strToU8 } from "fflate";
+import { parseTreasury, parseFed, parseLabor, parseDollar, parseCredit, parseDistress, parseGdp } from "../lib/sources.mjs";
 
 test("Treasury columns are found by name, and blank cells are skipped", () => {
   const csv = 'Date,"1 Mo","2 Yr","10 Yr"\n12/24/2026,4.35,4.85,5.04\n12/23/2026,4.35,,5.03\n';
@@ -35,6 +36,15 @@ test("Dollar table skips days with no data", () => {
 test("Credit spread is found by column name, and a missing month stays blank", () => {
   const csv = "date,ebp,gz_spread\r\n2026-10-01,-0.25,1.0178\r\n2026-11-01,-0.07,NA\r\n";
   assert.deepEqual(parseCredit(csv), [["2026-10-01", 1.02], ["2026-11-01", null]]);
+});
+
+test("Bond index is read from the Excel file by column name", () => {
+  const texts = ["eow_friday", "HY CMDI", "IG CMDI"].map(t => `<si><t>${t}</t></si>`).join("");
+  const sheet = `<row r="6"><c r="A6" t="s"><v>0</v></c><c r="B6" s="1" t="s"><v>2</v></c><c r="C6" t="s"><v>1</v></c></row>
+    <row r="7"><c r="A7" s="22"><v>46374</v></c><c r="B7"><v>0.23</v></c><c r="C7"><v>0.21</v></c></row><row r="8"><c r="A8" s="3"/></row>`;
+  const excel = rows => zipSync({ "xl/sharedStrings.xml": strToU8(texts), "xl/worksheets/sheet1.xml": strToU8("<row r=\"1\"></row>"), "xl/worksheets/sheet2.xml": strToU8(rows) });
+  assert.deepEqual(parseDistress(excel(sheet)), { junk: [["2026-12-18", 0.21]], safer: [["2026-12-18", 0.23]] });
+  assert.throws(() => parseDistress(excel("")), /no HY CMDI/);
 });
 
 test("GDP reads only the growth line, with negatives", () => {
