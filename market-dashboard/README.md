@@ -4,7 +4,7 @@ A public page of ten charts on the US economy. It needs no keys, accounts or pai
 
 - `public/index.html`: the page.
 - `lib/sources.mjs`: reads the official sources (Treasury, New York Fed, Bureau of Labor Statistics, Federal Reserve Board, Bureau of Economic Analysis).
-- `api/data.mjs`: serves one source at a time. Vercel keeps each answer for 12 hours.
+- `api/data.mjs`: serves one source at a time. It asks each agency at most twice a day and keeps the last good answer if one is down.
 - `build.mjs`: saves a copy of every source at each deploy, used only if a live answer fails.
 - `npm test`: checks the readers against small samples.
 

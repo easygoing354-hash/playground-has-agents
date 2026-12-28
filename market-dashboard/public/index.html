@@ -97,7 +97,7 @@
   </div>
 </header>
 
-<section id="notice" class="band" hidden><h2>The numbers didn't load</h2><p>Check your internet connection, then press Try again.</p></section>
+<section id="notice" class="band" hidden><h2>The numbers didn't load</h2><p>This page or your internet connection may be having trouble. Wait a minute, then press Try again.</p></section>
 
 <main id="main" hidden>
   <div class="band lead">
@@ -129,6 +129,7 @@
 <script>
 {
   const TABLE_ROWS = 260;
+  const WAIT = 10_000; // milliseconds before giving up on a source and using its saved copy
   const DAY = 864e5;
 
   // ---- Number formats ----
@@ -182,7 +183,7 @@
     inflation: { ids: ["inflation", "coreInflation"], title: "Inflation", text: "How much consumer prices rose over the past year.", fmt: PERCENT1 },
     gasoline: { ids: ["gasoline"], title: "Gas price", text: "Average US price for a gallon of regular.", fmt: DOLLARS },
     pay: { ids: ["pay"], title: "Pay growth", text: "How much average hourly pay rose over the past year. Above inflation, paychecks buy more.", fmt: PERCENT1 },
-    unemployment: { ids: ["unemployment"], title: "Unemployment rate", text: "Share of people who want work and don't have it.", fmt: PERCENT1 },
+    unemployment: { ids: ["unemployment"], title: "Unemployment rate", text: "Share of people working or looking for work who don't have a job.", fmt: PERCENT1 },
     jobsAdded: { ids: ["jobsAdded"], title: "Jobs added each month", text: "Change in the number of people on payrolls.", fmt: JOBS, bars: true, covid: true },
     openings: { ids: ["openings"], title: "Job openings", text: "Jobs employers were trying to fill at the end of the month.", fmt: PEOPLE },
   };
@@ -220,7 +221,7 @@
 
   // ---- State ----
   const data = {};   // series id -> [{t, v}], oldest first; v is null where a month was never published
-  const status = {}; // source name -> { checked: Date, saved: true when it is the older saved copy } or { failed: true }
+  const status = {}; // source name -> { checked: Date, saved: true when the numbers may be behind } or { failed: true }
   const redraw = {}; // chart name -> function
   let years = 5, loading = false;
 
@@ -228,14 +229,15 @@
   const idsOf = source => Object.keys(SERIES).filter(id => SERIES[id].source === source);
 
   async function fetchSource(url, source) {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(WAIT) });
     if (!response.ok) throw new Error(`${url} answered ${response.status}`);
     const { checked, series } = await response.json(), parsed = {};
     for (const id of idsOf(source)) {
       parsed[id] = series[id].map(([date, v]) => ({ t: Date.parse(date + "T00:00:00Z"), v }));
       if (!latest(parsed[id])) throw new Error(`${id} is empty`);
     }
-    return { checked: new Date(checked), parsed };
+    // Sources are read twice a day, so numbers read over a day ago may be behind.
+    return { checked: new Date(checked), saved: Date.now() - new Date(checked) > DAY, parsed };
   }
 
   async function loadSource(source) {
@@ -245,8 +247,14 @@
       const { parsed, ...rest } = await live().catch(saved);
       Object.assign(data, parsed);
       status[source] = rest;
-    } catch { status[source] = { failed: true }; }
+    } catch { status[source] ??= { failed: true }; } // numbers already on screen stay, with their date
+    if (status[source].failed) return;
+    $("main").hidden = false;
+    $("notice").hidden = true;
+    render();
   }
+
+  const isBehind = name => !status[name] || status[name].failed || status[name].saved;
 
   async function load() {
     if (loading) return;
@@ -254,10 +262,9 @@
     $("status").textContent = "Loading…";
     const names = Object.keys(SOURCES);
     // On "Try again", only what isn't up to date is asked for.
-    await Promise.all(names.filter(name => !status[name] || status[name].failed || status[name].saved).map(loadSource));
-    const loaded = names.filter(name => !status[name].failed), behind = names.filter(name => status[name].failed || status[name].saved);
+    await Promise.all(names.filter(isBehind).map(loadSource));
+    const loaded = names.filter(name => !status[name].failed), behind = names.filter(isBehind);
     $("notice").hidden = loaded.length > 0;
-    $("main").hidden = !loaded.length;
     $("retry").hidden = !behind.length;
     $("status").textContent = !loaded.length ? "Not loaded"
       : behind.length ? `${names.length - behind.length} of ${names.length} sources up to date`
@@ -329,9 +336,10 @@
       if (!ids.length) {
         view = null;
         latestLine.hidden = note.hidden = true;
-        plot.replaceChildren("This didn't load. Press Try again at the top.");
+        plot.replaceChildren(sources.some(name => status[name]?.failed) ? "This didn't load. Press Try again at the top." : "Loading…");
         return;
       }
+      latestLine.hidden = false;
       if (!svg.isConnected) plot.replaceChildren(svg, tip);
       hide();
 
@@ -342,8 +350,8 @@
       const prefix = chart.ids.length > 1 ? SERIES[ids[0]].name + ": " : "";
       const when = `${every ? "in" : "on"} ${dateText(last.t, every)}`;
       latestLine.textContent = `${prefix}${chart.fmt.show(last.v)} ${when}` + (change && `, ${change}`);
-      for (const name of sources) if (status[name].saved) latestLine.textContent += `. ${SOURCES[name].name} numbers saved ${checkedText(status[name].checked)}`;
-      const missing = chart.ids.filter(id => !data[id]);
+      for (const name of sources) if (status[name]?.saved) latestLine.textContent += `. ${SOURCES[name].name} numbers saved ${checkedText(status[name].checked)}`;
+      const missing = chart.ids.filter(id => status[SERIES[id].source]?.failed);
       if (missing.length) latestLine.textContent += `. Not loaded: ${missing.map(id => SERIES[id].name).join(", ")}`;
       note.hidden = !(chart.covid && start < Date.UTC(2020, 3));
 
@@ -384,7 +392,7 @@
       }
       const marks = svgEl("g");
       svg.append(marks);
-      view = { lines, x, y, marks, width, height, pad, start, end, every };
+      view = { lines, x, y, marks, width, height, pad, every };
       if (details.open) fillTable();
     }
 

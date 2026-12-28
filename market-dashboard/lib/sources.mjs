@@ -21,9 +21,10 @@ async function get(url, init) {
 async function treasury(now) {
   const thisYear = now.getUTCFullYear();
   const years = Array.from({ length: YEARS + 1 }, (_, i) => thisYear - YEARS + i);
+  const newYear = now.getUTCMonth() === 0 && now.getUTCDate() <= 10; // the new year's file may still be empty
   const files = await Promise.all(years.map(async year => {
     const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
-    return parseTreasury(await (await get(url)).text(), year === thisYear);
+    return parseTreasury(await (await get(url)).text(), year === thisYear && newYear);
   }));
   const rows = files.flat().sort(byDate);
   return {
@@ -42,7 +43,6 @@ export function parseTreasury(csv, mayBeEmpty = false) {
     const [month, day, year] = cells[0].split("/");
     return [`${year}-${month}-${day}`, parseFloat(cells[ten]), parseFloat(cells[two])];
   }).filter(([date, a, b]) => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(a) && Number.isFinite(b));
-  // In the first days of January the new year's file has no rows yet.
   if (!rows.length && !mayBeEmpty) throw new Error("Treasury file had no usable rows");
   return rows;
 }
