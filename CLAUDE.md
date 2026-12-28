@@ -25,3 +25,12 @@ A guide to the usual order. Use the steps that fit the work:
 5. **Debug, if needed:** if anything is broken, use the debugger, then run the tester again.
 6. **Simplify:** once everything passes, use the simplifier, then run the tester one more time.
 7. **Commit.**
+
+## Done means it passed
+Before building, write down a short pass/fail list for the job: what it must do, plus these.
+- It was opened and used, not just written.
+- There are no errors in the browser console.
+- Any facts or numbers shown were checked against a source.
+- Nothing that worked before is broken.
+
+Then loop: check the work against the list, fix what fails, check again. Use the tester or reviewer agent for the check, so the work isn't judged by the one who made it. Stop after three rounds. Show Shamos finished work that passed; if something still fails, say what and why. For small tweaks, a quick test is enough.
