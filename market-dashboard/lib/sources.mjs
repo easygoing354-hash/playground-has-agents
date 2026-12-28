@@ -128,6 +128,22 @@ export function parseDollar(html) {
     [`20${year}-${pad(months.indexOf(month.toUpperCase()) + 1)}-${pad(day)}`, Number(value)]).sort(byDate);
 }
 
+/** Corporate bond credit spread: a monthly file kept up to date by Federal Reserve Board researchers. */
+async function credit(now) {
+  const response = await get("https://www.federalreserve.gov/econres/notes/feds-notes/ebp_csv.csv");
+  const rows = parseCredit(await response.text()), from = String(now.getUTCFullYear() - YEARS);
+  return { creditSpread: rows.filter(([date]) => date >= from) };
+}
+
+export function parseCredit(csv) {
+  const [head, ...lines] = csv.trim().split(/\r?\n/);
+  const spread = head.split(",").indexOf("gz_spread");
+  return lines.map(line => {
+    const cells = line.split(","), value = parseFloat(cells[spread]);
+    return [cells[0], Number.isFinite(value) ? round(value, 2) : null];
+  }).filter(([date]) => /^\d{4}-\d\d-\d\d$/.test(date)).sort(byDate);
+}
+
 /** Real GDP growth, from one large file holding every line of the national accounts. */
 async function gdp(now) {
   const response = await get("https://apps.bea.gov/national/Release/TXT/NipaDataQ.txt");
@@ -140,7 +156,7 @@ export function parseGdp(text) {
     .map(([, year, quarter, value]) => [`${year}-${pad(quarter * 3 - 2)}-01`, Number(value)]).sort(byDate);
 }
 
-export const SOURCES = { treasury, fed, labor, dollar, gdp };
+export const SOURCES = { treasury, fed, labor, dollar, credit, gdp };
 
 /** Loads one source, or throws if any of its series came back too short to be right. */
 export async function loadSource(name, now = new Date()) {

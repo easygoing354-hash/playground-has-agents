@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTreasury, parseFed, parseLabor, parseDollar, parseGdp } from "../lib/sources.mjs";
+import { parseTreasury, parseFed, parseLabor, parseDollar, parseCredit, parseGdp } from "../lib/sources.mjs";
 
 test("Treasury columns are found by name, and blank cells are skipped", () => {
   const csv = 'Date,"1 Mo","2 Yr","10 Yr"\n12/24/2026,4.35,4.85,5.04\n12/23/2026,4.35,,5.03\n';
@@ -30,6 +30,11 @@ test("Labor series: yearly change, monthly change, and a month never published",
 test("Dollar table skips days with no data", () => {
   const html = '<tr><th id="a">2-JAN-26</th>\n<td headers="x">121.5</td></tr><tr><th>1-JAN-26</th><td>ND</td></tr>';
   assert.deepEqual(parseDollar(html), [["2026-01-02", 121.5]]);
+});
+
+test("Credit spread is found by column name, and a missing month stays blank", () => {
+  const csv = "date,ebp,gz_spread\r\n2026-10-01,-0.25,1.0178\r\n2026-11-01,-0.07,NA\r\n";
+  assert.deepEqual(parseCredit(csv), [["2026-10-01", 1.02], ["2026-11-01", null]]);
 });
 
 test("GDP reads only the growth line, with negatives", () => {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Market dashboard</title>
-<meta name="description" content="Ten charts of the US economy from official sources: interest rates, inflation, gas prices, pay, growth and jobs.">
+<meta name="description" content="Eleven charts of the US economy from official sources: interest rates, credit spreads, inflation, gas prices, pay, growth and jobs.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23e3120b'/%3E%3Cpath d='M5 23l7-8 6 4 9-12' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
 <style>
@@ -54,6 +54,7 @@
   .group { padding-block: 28px; }
   .group:nth-of-type(odd) { background: var(--panel); --bg: light-dark(#e3ecf0, #1a282f); --grid: light-dark(#cbd7dc, #30424b); }
   .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: 14px; }
+  .row:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chart { display: flex; flex-direction: column; }
   .chart > p { margin: 2px 0 6px; font-size: 14px; color: var(--soft); }
   .chart .latest { color: var(--ink); margin: 0; }
@@ -80,7 +81,7 @@
 
   @media (max-width: 900px) {
     .lead { grid-template-columns: minmax(0, 1fr); }
-    .row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+    .row, .row:has(> :nth-child(4)) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
   }
   @media (max-width: 560px) { .controls { margin-inline-start: 0; } }
 </style>
@@ -108,7 +109,7 @@
     <dl id="figures"></dl>
   </div>
   <section class="band group"><h2>Markets and growth</h2><div class="row">
-    <div class="chart" data-chart="gap"></div><div class="chart" data-chart="dollar"></div><div class="chart" data-chart="gdp"></div>
+    <div class="chart" data-chart="gap"></div><div class="chart" data-chart="credit"></div><div class="chart" data-chart="dollar"></div><div class="chart" data-chart="gdp"></div>
   </div></section>
   <section class="band group"><h2>Prices and pay</h2><div class="row">
     <div class="chart" data-chart="inflation"></div><div class="chart" data-chart="gasoline"></div><div class="chart" data-chart="pay"></div>
@@ -123,6 +124,7 @@
   <p id="dates"></p>
   <p>BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov. Yearly changes and jobs added are worked out by this page.</p>
   <p>The federal funds target range is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for publication of the federal funds target range by Market dashboard, does not sanction or endorse any particular republication, and has no liability for your use.</p>
+  <p>The credit spread is Federal Reserve staff research, not an official statistic. It averages the bonds of large US companies outside finance, and past months can be revised.</p>
   <p>This page is for information and is not investment advice.</p>
 </footer>
 
@@ -158,6 +160,7 @@
     fed: { name: "New York Fed", url: "https://www.newyorkfed.org/markets/reference-rates/effr" },
     labor: { name: "Bureau of Labor Statistics", url: "https://www.bls.gov/" },
     dollar: { name: "Federal Reserve Board", url: "https://www.federalreserve.gov/releases/h10/summary/jrxwtfb_nb.htm" },
+    credit: { name: "Federal Reserve researchers", url: "https://www.federalreserve.gov/econres/notes/feds-notes/updating-the-recession-risk-and-the-excess-bond-premium-20161006.html" },
     gdp: { name: "Bureau of Economic Analysis", url: "https://www.bea.gov/data/gdp/gross-domestic-product" },
   };
   const SERIES = {
@@ -166,6 +169,7 @@
     gap: { name: "10-year minus 2-year", source: "treasury" },
     fedRate: { name: "Fed's rate (top of range)", source: "fed" },
     dollar: { name: "Dollar index", source: "dollar" },
+    creditSpread: { name: "Credit spread", source: "credit", every: "month" },
     gdp: { name: "GDP growth", source: "gdp", every: "quarter" },
     inflation: { name: "All prices", source: "labor", every: "month" },
     coreInflation: { name: "Without food and energy", source: "labor", every: "month" },
@@ -178,6 +182,7 @@
   const CHARTS = {
     rates: { ids: ["treasury10", "treasury2", "fedRate"], title: "What the US government pays to borrow, and the Fed's rate", text: "Yearly interest. The 10-year rate steers mortgages and stock prices.", fmt: PERCENT2 },
     gap: { ids: ["gap"], title: "Yield gap", text: "10-year rate minus 2-year rate. Falling below zero has often come before a recession.", fmt: PERCENT2, zero: true },
+    credit: { ids: ["creditSpread"], title: "Credit spread", text: "Extra yearly interest big companies pay to borrow, compared with the US government. It jumps when investors get nervous.", fmt: PERCENT2 },
     dollar: { ids: ["dollar"], title: "Strength of the dollar", text: "Against a broad mix of currencies. January 2006 = 100.", fmt: INDEX },
     gdp: { ids: ["gdp"], title: "Economic growth", text: "Change in real GDP each quarter, at a yearly pace.", fmt: PERCENT1, bars: true, covid: true },
     inflation: { ids: ["inflation", "coreInflation"], title: "Inflation", text: "How much consumer prices rose over the past year.", fmt: PERCENT1 },

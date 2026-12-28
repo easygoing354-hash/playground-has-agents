@@ -1,6 +1,6 @@
 # Market dashboard
 
-A public page of ten charts on the US economy. It needs no keys, accounts or paid data.
+A public page of eleven charts on the US economy. It needs no keys, accounts or paid data.
 
 - `public/index.html`: the page.
 - `lib/sources.mjs`: reads the official sources (Treasury, New York Fed, Bureau of Labor Statistics, Federal Reserve Board, Bureau of Economic Analysis).
