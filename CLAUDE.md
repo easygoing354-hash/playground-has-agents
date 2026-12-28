@@ -1,7 +1,15 @@
 # Working in this repo
 
 ## Subagents
-Five subagents live in `.claude/agents/`: **researcher**, **reviewer**, **tester**, **simplifier** and **debugger**. When a step below names one, use that subagent.
+Six subagents live in `.claude/agents/`:
+- **researcher**: looks up official docs and best practices before something is built.
+- **reviewer**: checks changed code for bugs, security issues and messy code.
+- **tester**: runs the project and reports what works and what is broken.
+- **debugger**: finds the root cause of a problem and fixes it.
+- **simplifier**: cleans up working code without changing what it does.
+- **comparer**: compares two or more things and lays out the differences and trade-offs.
+
+Use them on your own judgment, one or several at once, whenever the work is worth it. Never wait for Shamos to ask, because he will forget. Skip them for tiny changes.
 
 ## Small tweaks
 For small changes (wording, styling, a one-line fix, a small adjustment):
@@ -9,7 +17,7 @@ For small changes (wording, styling, a one-line fix, a small adjustment):
 2. Test it quickly yourself. Don't run the full workflow.
 
 ## Full workflow
-Use this only for **new features**, or when the user says **"done"**:
+A guide to the usual order. Use the steps that fit the work:
 1. **Research:** use the researcher to check official docs and best practices.
 2. **Build:** write the code.
 3. **Review:** use the reviewer on the changes. Fix every Critical and High issue.
